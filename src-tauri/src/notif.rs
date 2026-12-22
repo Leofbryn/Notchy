@@ -7,6 +7,7 @@ use std::thread;
 use std::time::Duration;
 use tauri::{Emitter, WebviewWindow};
 
+#[cfg(target_os = "macos")]
 pub fn start_listener(window: WebviewWindow) {
     let win_http = window.clone();
     thread::spawn(move || {
