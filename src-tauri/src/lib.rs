@@ -405,6 +405,29 @@ pub fn run() {
                             }
                         }
                     }
+                    #[cfg(target_os = "windows")]
+                    {
+                        use std::os::windows::process::CommandExt;
+                        const CREATE_NO_WINDOW: u32 = 0x08000000;
+                        if let Ok(out) = std::process::Command::new("powershell")
+                            .creation_flags(CREATE_NO_WINDOW)
+                            .args(["-NoProfile", "-Command", "$b = Get-CimInstance Win32_Battery; if ($b) { \"$($b.BatteryStatus)|$($b.EstimatedChargeRemaining)\" }"])
+                            .output()
+                        {
+                            let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                            let parts: Vec<&str> = text.split('|').collect();
+                            if parts.len() == 2 {
+                                let status: u32 = parts[0].trim().parse().unwrap_or(1);
+                                if let Ok(pct) = parts[1].trim().parse::<u32>() {
+                                    // BatteryStatus 2 = AC Power / Charging
+                                    let is_ac = status == 2;
+                                    let is_low = !is_ac && pct <= 20;
+                                    let mode = if is_ac { "charging" } else if is_low { "lowbat" } else { "normal" };
+                                    let _ = win_bat.eval(&format!("if(window.__setBattery) window.__setBattery(\"{}\", {});", mode, pct));
+                                }
+                            }
+                        }
+                    }
                     thread::sleep(Duration::from_secs(2));
                 }
             });
