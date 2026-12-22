@@ -810,3 +810,7 @@ ensurePickerBtn();
   clearTimeout(notifyTimeout);
   notifyTimeout = window.setTimeout(() => island.classList.remove('notify'), 3800);
 };
+
+document.addEventListener('pointerdown', () => {
+  invoke('focus_island').catch(() => {});
+}, true);

@@ -60,6 +60,12 @@ fn sync_all_settings(app_handle: tauri::AppHandle, json: String) {
 }
 
 #[tauri::command]
+fn focus_island(window: tauri::WebviewWindow) {
+    let _ = window.set_focus();
+    platform::pin_top_center(&window, 600.0, 4.0);
+}
+
+#[tauri::command]
 fn open_settings(app_handle: tauri::AppHandle) {
     if let Some(w) = app_handle.get_webview_window("settings") {
         let _ = w.show();
@@ -531,7 +537,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![trigger_island, copy_text, copy_file_path, airdrop_files, pick_screen_color, copy_multiple_files, media_action, open_settings, quit_app, sync_all_settings, set_mirror_lock])
+        .invoke_handler(tauri::generate_handler![trigger_island, copy_text, copy_file_path, airdrop_files, pick_screen_color, copy_multiple_files, media_action, open_settings, focus_island, quit_app, sync_all_settings, set_mirror_lock])
         .run(tauri::generate_context!())
         .expect("error running Tauri app");
 }
