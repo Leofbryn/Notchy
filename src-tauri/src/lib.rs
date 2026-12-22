@@ -317,7 +317,7 @@ pub fn run() {
                         was_hovered.store(is_inside, Ordering::Relaxed);
                         let _ = win_hover.set_ignore_cursor_events(!is_inside);
                         if is_inside {
-                            let _ = win_hover.set_focus();
+                            // no focus steal
                             let _ = win_hover.eval("if (!document.getElementById('island').classList.contains('notify')) { document.getElementById('island').classList.add('expanded'); }");
                         } else {
                             let _ = win_hover.eval("document.getElementById('island').classList.remove('expanded');");
@@ -496,7 +496,7 @@ pub fn run() {
                         let sf = mon.scale_factor();
                         let px = (sw - (600.0 * sf) as i32) / 2;
                         let py = ((if cfg!(target_os = "macos") { 4.0 } else { 6.0 }) * sf) as i32;
-                        let _ = win_pos.set_position(PhysicalPosition::new(px, py));
+                        platform::pin_top_center(&win_pos, 600.0, 4.0);
                     }
                     if OPT_MARGIN.load(Ordering::Relaxed) { platform::enforce_screen_margin(46); }
                     thread::sleep(Duration::from_secs(2));

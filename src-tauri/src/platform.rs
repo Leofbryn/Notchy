@@ -187,3 +187,29 @@ if AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &
         let _ = std::process::Command::new("swift").arg("/tmp/di_margin.swift").output();
     }
 }
+
+
+pub fn pin_top_center(window: &tauri::WebviewWindow, win_w: f64, top_offset: f64) {
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(ns_win_ptr) = window.ns_window() {
+            let ptr_val = ns_win_ptr as usize;
+            let _ = window.run_on_main_thread(move || {
+                use cocoa::base::{id, nil};
+                use cocoa::foundation::{NSPoint, NSRect};
+                use objc::{msg_send, sel, sel_impl};
+                unsafe {
+                    let ns_win = ptr_val as id;
+                    if ns_win == nil { return; }
+                    let screen: id = msg_send![ns_win, screen];
+                    if screen == nil { return; }
+                    let frame: NSRect = msg_send![screen, frame];
+                    let x = frame.origin.x + (frame.size.width - win_w) / 2.0;
+                    let win_frame: NSRect = msg_send![ns_win, frame];
+                    let y = frame.origin.y + frame.size.height - win_frame.size.height - top_offset;
+                    let _: () = msg_send![ns_win, setFrameOrigin: NSPoint::new(x, y)];
+                }
+            });
+        }
+    }
+}
