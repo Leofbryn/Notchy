@@ -251,9 +251,10 @@ pub fn run() {
             let win_y = if cfg!(target_os = "macos") { 4.0 } else { 6.0 };
             let win_w = 600.0;
 
+            let mut scale_factor = 1.0_f64;
             if let Ok(Some(monitor)) = window.primary_monitor() {
                 let screen_size = monitor.size();
-                let scale_factor = monitor.scale_factor();
+                scale_factor = monitor.scale_factor();
                 let phys_win_w = (win_w * scale_factor) as i32;
                 let x = (screen_size.width as i32 - phys_win_w) / 2;
                 let y = (win_y * scale_factor) as i32;
@@ -273,8 +274,9 @@ pub fn run() {
                 loop {
                     tick = tick.wrapping_add(1);
                     let mouse = device_state.get_mouse();
-                    let mx = mouse.coords.0 as f64;
-                    let my = mouse.coords.1 as f64;
+                    let div = if cfg!(target_os = "windows") { scale_factor } else { 1.0 };
+                    let mx = (mouse.coords.0 as f64) / div;
+                    let my = (mouse.coords.1 as f64) / div;
                     let is_down = mouse.button_pressed.iter().any(|&b| b);
                     if is_down && !was_down {
                         let _ = win_hover.eval("if(window.__winkRobot) window.__winkRobot();");
@@ -316,6 +318,7 @@ pub fn run() {
                     if is_inside != currently_hovered {
                         was_hovered.store(is_inside, Ordering::Relaxed);
                         let _ = win_hover.set_ignore_cursor_events(!is_inside);
+                        platform::pin_top_center(&win_hover, 600.0, 4.0);
                         if is_inside {
                             // no focus steal
                             let _ = win_hover.eval("if (!document.getElementById('island').classList.contains('notify')) { document.getElementById('island').classList.add('expanded'); }");
