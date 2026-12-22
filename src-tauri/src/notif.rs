@@ -147,3 +147,74 @@ for app in apps {
         });
     }
 }
+
+
+#[cfg(target_os = "windows")]
+pub fn start_listener(window: tauri::WebviewWindow) {
+    use std::collections::HashSet;
+    use std::os::windows::process::CommandExt;
+    use std::time::Duration;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+    std::thread::spawn(move || {
+        let mut seen: HashSet<u32> = HashSet::new();
+        let mut initialized = false;
+
+        let ps_script = r#"
+[Windows.UI.Notifications.Management.UserNotificationListener, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.UI.Notifications.NotificationKinds, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.UI.Notifications.KnownNotificationBindings, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+$listener = [Windows.UI.Notifications.Management.UserNotificationListener]::Current
+$status = $listener.RequestAccessAsync().GetAwaiter().GetResult()
+if ($status -eq 'Allowed') {
+    $notifs = $listener.GetNotificationsAsync([Windows.UI.Notifications.NotificationKinds]::Toast).GetAwaiter().GetResult()
+    foreach ($n in $notifs) {
+        $app = $n.AppInfo.DisplayInfo.DisplayName
+        $binding = $n.Notification.Visual.GetBinding([Windows.UI.Notifications.KnownNotificationBindings]::ToastGeneric)
+        if ($binding) {
+            $texts = $binding.GetTextElements() | ForEach-Object { $_.Text }
+            $title = if ($texts.Count -gt 0) { $texts[0] } else { '' }
+            $body = if ($texts.Count -gt 1) { ($texts[1..($texts.Count-1)] -join ' ') } else { '' }
+            Write-Output "$($n.Id)|$app|$title|$body"
+        }
+    }
+}
+"#;
+
+        loop {
+            if let Ok(out) = std::process::Command::new("powershell")
+                .creation_flags(CREATE_NO_WINDOW)
+                .args(["-NoProfile", "-Command", ps_script])
+                .output()
+            {
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                for line in stdout.lines() {
+                    let parts: Vec<&str> = line.splitn(4, '|').collect();
+                    if parts.len() == 4 {
+                        if let Ok(nid) = parts[0].trim().parse::<u32>() {
+                            if !seen.contains(&nid) {
+                                seen.insert(nid);
+                                if initialized {
+                                    let app_lower = parts[1].to_lowercase();
+                                    let title = parts[2].trim();
+                                    let body = parts[3].trim();
+                                    let is_wa = app_lower.contains("whatsapp")
+                                        || title.to_lowercase().contains("whatsapp")
+                                        || body.to_lowercase().contains("whatsapp");
+                                    if is_wa && !title.is_empty() {
+                                        let t_esc = serde_json::to_string(title).unwrap_or_default();
+                                        let b_esc = serde_json::to_string(body).unwrap_or_default();
+                                        let js = format!("if(window.__onNotify) window.__onNotify({}, {});", t_esc, b_esc);
+                                        let _ = window.eval(&js);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                initialized = true;
+            }
+            std::thread::sleep(Duration::from_millis(1200));
+        }
+    });
+}
