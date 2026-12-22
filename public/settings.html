@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8" /><title>Settings</title><style>
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; -webkit-font-smoothing: antialiased; }
+html, body { background: #1c1c1e;  width: 100%; height: 100%; background: #1e1e20; color: #f5f5f7; display: flex; overflow: hidden; }
+.sidebar { width: 195px; background: #18181a; border-right: 1px solid rgba(255,255,255,0.08); padding: 16px 10px; display: flex; flex-direction: column; gap: 3px; }
+.nav-item { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: #d1d1d6; cursor: pointer; }
+.nav-item:hover { background: rgba(255,255,255,0.06); }
+.nav-item.active { background: #0a84ff; color: #fff; }
+.nav-ico { width: 18px; height: 18px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 11px; background: rgba(255,255,255,0.12); }
+.main { flex: 1; padding: 20px 26px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
+.header { display: flex; justify-content: space-between; align-items: center; }
+.header h2 { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+.btn-quit { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.1); color: #f5f5f7; padding: 5px 12px; border-radius: 7px; font-size: 12px; cursor: pointer; }
+.btn-quit:hover { background: #ef4444; border-color: #ef4444; }
+.sec-title { font-size: 12px; font-weight: 600; color: #8e8e93; margin-bottom: 8px; }
+.card { background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.07); border-radius: 11px; overflow: hidden; }
+.row { display: flex; justify-content: space-between; align-items: center; padding: 11px 14px; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 12.5px; }
+.row:last-child { border-bottom: none; }
+.toggle { position: relative; width: 36px; height: 20px; }
+.toggle input { opacity: 0; width: 0; height: 0; }
+.slider { position: absolute; inset: 0; background: #3a3a3c; border-radius: 99px; transition: 0.2s; cursor: pointer; }
+.slider::before { content: ""; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; background: #fff; border-radius: 50%; transition: 0.2s; }
+input:checked + .slider { background: #0a84ff; }
+input:checked + .slider::before { transform: translateX(16px); }
+.color-dots { display: flex; gap: 8px; }
+.c-dot { width: 18px; height: 18px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; }
+.c-dot.active { border-color: #fff; transform: scale(1.12); }
+input[type=range] { accent-color: #0a84ff; width: 150px; }
+.tab-sec { display: none; flex-direction: column; gap: 16px; }
+.tab-sec.active { display: flex; }
+</style></head><body>
+<div class="sidebar">
+<div class="nav-item active" data-tab="general"><span class="nav-ico">⚙</span>General</div>
+<div class="nav-item" data-tab="appearance"><span class="nav-ico">◉</span>Appearance</div>
+<div class="nav-item" data-tab="huds"><span class="nav-ico">◒</span>HUDs &amp; Alerts</div>
+<div class="nav-item" data-tab="about"><span class="nav-ico">i</span>About</div>
+</div>
+<div class="main">
+<div class="header"><h2 id="page-title">General</h2><button class="btn-quit" id="quit-btn">Quit app</button></div>
+<div class="tab-sec active" id="sec-general">
+<div><div class="sec-title">System features</div><div class="card">
+<div class="row"><span>Open notch on hover</span><label class="toggle"><input type="checkbox" id="opt-hover" checked><span class="slider"></span></label></div>
+<div class="row"><span>Auto-push top windows below notch</span><label class="toggle"><input type="checkbox" id="opt-margin" checked><span class="slider"></span></label></div>
+<div class="row"><span>Show CPU &amp; RAM monitor</span><label class="toggle"><input type="checkbox" id="opt-sys" checked><span class="slider"></span></label></div>
+<div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <span>Auto-grab downloads folder</span>
+    <span id="folder-status" style="font-size:10.5px;color:#34d399"></span>
+  </div>
+  <div style="display:flex;gap:6px">
+    <input type="text" id="inp-folder" placeholder="/Volumes/BANGOR 1TB/Downloads" style="flex:1;background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.12);border-radius:7px;padding:6px 9px;color:#f5f5f7;font-size:11.5px;outline:none;user-select:text">
+    <button class="btn-quit" id="save-folder-btn" style="padding:5px 11px;font-size:11.5px;background:#0a84ff;border-color:#0a84ff">Apply</button>
+  </div>
+  <div id="vol-chips" style="display:flex;flex-wrap:wrap;gap:5px"></div>
+</div>
+</div></div>
+<div><div class="sec-title">Notch sizing</div><div class="card">
+<div class="row"><span>Idle pill width — <b id="lbl-w">112</b>px</span><input type="range" id="opt-w" min="96" max="180" value="112"></div>
+<div class="row"><span>Idle pill height — <b id="lbl-h">38</b>px</span><input type="range" id="opt-h" min="30" max="48" value="38"></div>
+<div class="row"><span style="color:#8e8e93">Default size (112 × 38 px)</span><button class="btn-quit" id="reset-size-btn" style="padding:4px 10px;font-size:11.5px">Reset to default</button></div>
+</div></div></div>
+<div class="tab-sec" id="sec-appearance">
+<div><div class="sec-title">Robot eyes &amp; animations</div><div class="card">
+<div class="row"><span>Default eye accent color</span><div class="color-dots">
+<div class="c-dot active" data-color="#38bdf8" style="background:#38bdf8"></div>
+<div class="c-dot" data-color="#34d399" style="background:#34d399"></div>
+<div class="c-dot" data-color="#fbbf24" style="background:#fbbf24"></div>
+<div class="c-dot" data-color="#f43f5e" style="background:#f43f5e"></div>
+<div class="c-dot" data-color="#a78bfa" style="background:#a78bfa"></div>
+</div></div>
+<div class="row"><span>Typing mini-keyboard hands</span><label class="toggle"><input type="checkbox" id="opt-typing" checked><span class="slider"></span></label></div>
+<div class="row"><span>Dance to music beat</span><label class="toggle"><input type="checkbox" id="opt-dance" checked><span class="slider"></span></label></div>
+</div></div></div>
+<div class="tab-sec" id="sec-huds">
+<div><div class="sec-title">Smart notifications &amp; HUDs</div><div class="card">
+<div class="row"><span>WhatsApp live notification banner</span><label class="toggle"><input type="checkbox" id="opt-wa" checked><span class="slider"></span></label></div>
+<div class="row"><span>Charging &amp; Low battery expressions</span><label class="toggle"><input type="checkbox" id="opt-bat" checked><span class="slider"></span></label></div>
+</div></div></div>
+<div class="tab-sec" id="sec-about">
+<div class="card"><div class="row"><span>Notchy for Desktop</span><span style="color:#8e8e93">v0.1.0 · Tauri + Rust</span></div>
+<div class="row"><span>Local Webhook Endpoint</span><span style="color:#38bdf8">http://127.0.0.1:9876</span></div></div>
+</div></div>
+<script>
+const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args || {});
+const cfg = JSON.parse(localStorage.getItem("di_cfg") || "{}");
+
+const wInp = document.getElementById("opt-w");
+const hInp = document.getElementById("opt-h");
+
+const save = () => {
+  const payload = {
+    hover: document.getElementById("opt-hover").checked,
+    margin: document.getElementById("opt-margin").checked,
+    sys: document.getElementById("opt-sys").checked,
+    typing: document.getElementById("opt-typing").checked,
+    dance: document.getElementById("opt-dance").checked,
+    wa: document.getElementById("opt-wa").checked,
+    bat: document.getElementById("opt-bat").checked,
+    w: Number(wInp.value),
+    h: Number(hInp.value),
+    eyeColor: cfg.eyeColor || "#38bdf8",
+    watchFolder: cfg.watchFolder || ""
+  };
+  localStorage.setItem("di_cfg", JSON.stringify(payload));
+  invoke("sync_all_settings", { json: JSON.stringify(payload) }).catch(() => {});
+};
+
+document.querySelectorAll(".nav-item").forEach(el => {
+  el.addEventListener("click", () => {
+    document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
+    document.querySelectorAll(".tab-sec").forEach(s => s.classList.remove("active"));
+    el.classList.add("active");
+    const tab = el.getAttribute("data-tab");
+    document.getElementById("sec-" + tab).classList.add("active");
+    document.getElementById("page-title").textContent = el.lastChild.textContent.trim();
+  });
+});
+
+if (cfg.w) { wInp.value = cfg.w; document.getElementById("lbl-w").textContent = cfg.w; }
+if (cfg.h) { hInp.value = cfg.h; document.getElementById("lbl-h").textContent = cfg.h; }
+const inpFolder = document.getElementById("inp-folder");
+const fStatus = document.getElementById("folder-status");
+if (cfg.watchFolder && inpFolder) inpFolder.value = cfg.watchFolder;
+document.getElementById("save-folder-btn")?.addEventListener("click", () => {
+  cfg.watchFolder = inpFolder.value.trim();
+  invoke("set_watch_folder", { path: cfg.watchFolder }).catch(() => {});
+  save();
+  if (fStatus) { fStatus.textContent = "Saved!"; setTimeout(() => { fStatus.textContent = ""; }, 1500); }
+});
+invoke("list_volumes").then((vols) => {
+  const box = document.getElementById("vol-chips");
+  if (!box || !Array.isArray(vols)) return;
+  vols.forEach((v) => {
+    const chip = document.createElement("button");
+    chip.className = "btn-quit";
+    chip.style.cssText = "padding:3px 8px;font-size:10.5px;color:#38bdf8";
+    chip.textContent = "Use " + v;
+    chip.onclick = () => {
+      inpFolder.value = v;
+      cfg.watchFolder = v;
+      invoke("set_watch_folder", { path: v }).catch(() => {});
+      save();
+      if (fStatus) { fStatus.textContent = "Watching " + v; setTimeout(() => { fStatus.textContent = ""; }, 2000); }
+    };
+    box.appendChild(chip);
+  });
+}).catch(() => {});
+
+wInp.addEventListener("input", () => { cfg.w = Number(wInp.value); document.getElementById("lbl-w").textContent = wInp.value; save(); });
+hInp.addEventListener("input", () => { cfg.h = Number(hInp.value); document.getElementById("lbl-h").textContent = hInp.value; save(); });
+
+document.getElementById("reset-size-btn")?.addEventListener("click", () => {
+  wInp.value = 112; hInp.value = 38;
+  document.getElementById("lbl-w").textContent = "112";
+  document.getElementById("lbl-h").textContent = "38";
+  save();
+});
+
+document.getElementById("pick-folder-btn")?.addEventListener("click", async () => {
+  const btn = document.getElementById("pick-folder-btn");
+  btn.textContent = "Opening...";
+  try {
+    const chosen = await invoke("pick_watch_folder");
+    if (chosen) {
+      cfg.watchFolder = chosen;
+      document.getElementById("lbl-folder").textContent = chosen;
+      save();
+    }
+  } catch (e) {
+    alert("Error: " + e);
+  }
+  btn.textContent = "Choose Folder...";
+});
+
+document.querySelectorAll(".c-dot").forEach(d => {
+  d.addEventListener("click", () => {
+    document.querySelectorAll(".c-dot").forEach(x => x.classList.remove("active"));
+    d.classList.add("active");
+    cfg.eyeColor = d.getAttribute("data-color");
+    save();
+  });
+});
+
+["hover", "margin", "sys", "typing", "dance", "wa", "bat"].forEach(k => {
+  const el = document.getElementById("opt-" + k);
+  if (cfg[k] !== undefined) el.checked = cfg[k];
+  el.addEventListener("change", () => { cfg[k] = el.checked; save(); });
+});
+
+document.getElementById("quit-btn").addEventListener("click", () => invoke("quit_app"));
+setTimeout(save, 150);
+</script></body></html>
