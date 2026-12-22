@@ -214,3 +214,26 @@ pub fn pin_top_center(window: &tauri::WebviewWindow, win_w: f64, top_offset: f64
         }
     }
 }
+
+
+#[cfg(target_os = "windows")]
+pub fn fetch_artwork(title: &str, artist: &str) -> String {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let q = format!("{} {}", title, artist).replace('"', "");
+    let script = format!(
+        "$u = 'https://apple.com' + [uri]::EscapeDataString('{}') + '&entity=song&limit=1'; $r = Invoke-RestMethod -Uri $u -TimeoutSec 4; if ($r.results.Count -gt 0) {{ $r.results[0].artworkUrl100 -replace '100x100bb','300x300bb' }}",
+        q
+    );
+    if let Ok(out) = std::process::Command::new("powershell")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args(["-NoProfile", "-Command", &script])
+        .output()
+    {
+        let url = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if url.starts_with("http") {
+            return url;
+        }
+    }
+    String::new()
+}
