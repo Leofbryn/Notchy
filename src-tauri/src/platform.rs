@@ -121,72 +121,8 @@ res;
     MediaInfo::default()
 }
 
-pub fn enforce_screen_margin(margin_px: i32) {
-    #[cfg(target_os = "macos")]
-    {
-        let swift_code = format!(r#"
-import Cocoa
-import ApplicationServices
+pub fn enforce_screen_margin(_margin_px: i32) {}
 
-guard AXIsProcessTrusted() else {{ exit(0) }}
-guard let frontApp = NSWorkspace.shared.frontmostApplication,
-      let pid = frontApp.processIdentifier as pid_t?,
-      frontApp.bundleIdentifier != Bundle.main.bundleIdentifier,
-      frontApp.localizedName != "Finder" else {{ exit(0) }}
-
-let screen = NSScreen.screens.first!
-let fullH = screen.frame.height
-let vis = screen.visibleFrame
-// Batas atas dan bawah area kerja bersih di sistem koordinat AX (top-left origin)
-let menuH = max(25.0, fullH - (vis.origin.y + vis.height))
-let topLimit = max(50.0, menuH + 14.0)
-let dockH = 54.0
-let bottomLimit = fullH - dockH
-let maxAllowedH = bottomLimit - topLimit
-
-let axApp = AXUIElementCreateApplication(pid)
-var winRef: AnyObject?
-if AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &winRef) == .success,
-   let win = winRef {{
-    let axWin = win as! AXUIElement
-    var posVal: AnyObject?
-    var sizeVal: AnyObject?
-    if AXUIElementCopyAttributeValue(axWin, kAXPositionAttribute as CFString, &posVal) == .success,
-       AXUIElementCopyAttributeValue(axWin, kAXSizeAttribute as CFString, &sizeVal) == .success {{
-        var pt = CGPoint.zero
-        var sz = CGSize.zero
-        AXValueGetValue(posVal as! AXValue, .cgPoint, &pt)
-        AXValueGetValue(sizeVal as! AXValue, .cgSize, &sz)
-
-        var newY = pt.y
-        var newH = sz.height
-        var changed = false
-
-        if pt.y < topLimit && pt.y >= 0 {{
-            newY = topLimit
-            changed = true
-        }}
-        if (newY + newH) > bottomLimit {{
-            newH = max(300.0, bottomLimit - newY)
-            changed = true
-        }}
-        if changed {{
-            var newPt = CGPoint(x: pt.x, y: newY)
-            var newSz = CGSize(width: sz.width, height: newH)
-            if let pAttr = AXValueCreate(.cgPoint, &newPt) {{
-                AXUIElementSetAttributeValue(axWin, kAXPositionAttribute as CFString, pAttr)
-            }}
-            if let sAttr = AXValueCreate(.cgSize, &newSz) {{
-                AXUIElementSetAttributeValue(axWin, kAXSizeAttribute as CFString, sAttr)
-            }}
-        }}
-    }}
-}}
-"#);
-        let _ = std::fs::write("/tmp/di_margin.swift", swift_code);
-        let _ = std::process::Command::new("swift").arg("/tmp/di_margin.swift").output();
-    }
-}
 
 
 
