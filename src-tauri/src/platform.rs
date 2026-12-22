@@ -1,0 +1,189 @@
+use std::process::Command;
+use crate::{IslandNotification, MediaInfo};
+use tauri::{Emitter, WebviewWindow};
+
+pub fn setup_window_level(_window: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    {
+        use cocoa::appkit::{
+            NSApp, NSApplication, NSApplicationActivationPolicy, NSMainMenuWindowLevel, NSWindow,
+            NSWindowCollectionBehavior,
+        };
+        use cocoa::base::{id, NO};
+        if let Ok(ns_win) = _window.ns_window() {
+            let ns_win = ns_win as id;
+            unsafe {
+                NSApp().setActivationPolicy_(
+                    NSApplicationActivationPolicy::NSApplicationActivationPolicyAccessory,
+                );
+                ns_win.setLevel_((NSMainMenuWindowLevel + 2) as i64);
+                ns_win.setHidesOnDeactivate_(NO);
+                
+        let _ = Command::new("swift").args(["-e", "import AVFoundation; AVCaptureDevice.requestAccess(for: .video) { _ in }"]).spawn();
+
+                ns_win.setCollectionBehavior_(
+                    NSWindowCollectionBehavior::NSWindowCollectionBehaviorCanJoinAllSpaces
+                        | NSWindowCollectionBehavior::NSWindowCollectionBehaviorStationary,
+                );
+            }
+        }
+    }
+}
+
+pub fn control_media(action: &str) {
+    if action == "open_wa" {
+        #[cfg(target_os = "macos")]
+        let _ = Command::new("open").args(["-a", "WhatsApp"]).spawn();
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let selector = match action {
+            "prev" => ".previous-button, .ytp-prev-button",
+            "next" => ".next-button, .ytp-next-button",
+            _ => "#play-pause-button, .ytp-play-button, video",
+        };
+        let jxa = format!(
+            "const se = Application('System Events'); if (se.processes.byName('Google Chrome').exists()) {{ const chrome = Application('Google Chrome'); for (let w of chrome.windows()) {{ for (let t of w.tabs()) {{ const u = t.url(); if (u.includes('music.youtube') || u.includes('https://youtube.com')) {{ t.execute({{javascript: \"document.querySelector('{}')?.click()\"}}); break; }} }} }} }}",
+            selector
+        );
+        std::thread::spawn(move || {
+            let _ = Command::new("osascript").args(["-l", "JavaScript", "-e", &jxa]).output();
+        });
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager;
+        if let Ok(op) = GlobalSystemMediaTransportControlsSessionManager::RequestAsync() {
+            if let Ok(mgr) = op.get() {
+                if let Ok(session) = mgr.GetCurrentSession() {
+                    match action {
+                        "prev" => { let _ = session.TrySkipPreviousAsync(); }
+                        "next" => { let _ = session.TrySkipNextAsync(); }
+                        _ => { let _ = session.TryTogglePlayPauseAsync(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn poll_media() -> MediaInfo {
+    #[cfg(target_os = "macos")]
+    {
+        let jxa = r#"
+const se = Application('System Events');
+let res = '';
+if (se.processes.byName('Google Chrome').exists()) {
+    const chrome = Application('Google Chrome');
+    for (let w of chrome.windows()) {
+        for (let t of w.tabs()) {
+            const u = t.url();
+            if (u.includes('music.youtube') || u.includes('https://youtube.com')) {
+                const js = `(() => {
+                    const v = document.querySelector('video');
+                    const title = document.querySelector('ytmusic-player-bar .title')?.textContent?.trim() || document.title.replace(' - YouTube Music','').replace(' - YouTube','').trim();
+                    const artist = document.querySelector('ytmusic-player-bar .byline a')?.textContent?.trim() || 'YouTube Music';
+                    const art = document.querySelector('ytmusic-player-bar img.image')?.src || '';
+                    const cur = v ? Math.floor(v.currentTime || 0) : 0;
+                    const dur = v ? Math.floor(v.duration || 0) : 0;
+                    const playing = v ? (!v.paused && !v.ended) : true;
+                    return JSON.stringify({ playing, title, artist, art, cur, dur });
+                })()`;
+                try { res = t.execute({javascript: js}); } catch(e) { res = JSON.stringify({playing:true, title: t.title().replace(' - YouTube Music',''), artist:'YouTube Music', art:'', cur:0, dur:0}); }
+                break;
+            }
+        }
+        if (res) break;
+    }
+}
+res;
+"#;
+        if let Ok(out) = Command::new("osascript").args(["-l", "JavaScript", "-e", jxa]).output() {
+            let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                let title = v["title"].as_str().unwrap_or("").trim().to_string();
+                if !title.is_empty() && title != "YouTube Music" {
+                    let artist = v["artist"].as_str().unwrap_or("YouTube Music").trim().to_string();
+                    let art = v["art"].as_str().unwrap_or("").trim().to_string();
+                    let cur = v["cur"].as_u64().unwrap_or(0);
+                    let dur = v["dur"].as_u64().unwrap_or(0);
+                    let playing = v["playing"].as_bool().unwrap_or(true);
+                    // Gabungkan metadata tambahan ke field artist dengan pemisah khusus agar struct tetap kompatibel
+                    let packed_artist = format!("{}|||{}|||{}|||{}", artist, art, cur, dur);
+                    return MediaInfo { playing, title, artist: packed_artist };
+                }
+            }
+        }
+    }
+
+    MediaInfo::default()
+}
+
+pub fn enforce_screen_margin(margin_px: i32) {
+    #[cfg(target_os = "macos")]
+    {
+        let swift_code = format!(r#"
+import Cocoa
+import ApplicationServices
+
+guard AXIsProcessTrusted() else {{ exit(0) }}
+guard let frontApp = NSWorkspace.shared.frontmostApplication,
+      let pid = frontApp.processIdentifier as pid_t?,
+      frontApp.bundleIdentifier != Bundle.main.bundleIdentifier,
+      frontApp.localizedName != "Finder" else {{ exit(0) }}
+
+let screen = NSScreen.screens.first!
+let fullH = screen.frame.height
+let vis = screen.visibleFrame
+// Batas atas dan bawah area kerja bersih di sistem koordinat AX (top-left origin)
+let menuH = max(25.0, fullH - (vis.origin.y + vis.height))
+let topLimit = max(50.0, menuH + 14.0)
+let dockH = 54.0
+let bottomLimit = fullH - dockH
+let maxAllowedH = bottomLimit - topLimit
+
+let axApp = AXUIElementCreateApplication(pid)
+var winRef: AnyObject?
+if AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &winRef) == .success,
+   let win = winRef {{
+    let axWin = win as! AXUIElement
+    var posVal: AnyObject?
+    var sizeVal: AnyObject?
+    if AXUIElementCopyAttributeValue(axWin, kAXPositionAttribute as CFString, &posVal) == .success,
+       AXUIElementCopyAttributeValue(axWin, kAXSizeAttribute as CFString, &sizeVal) == .success {{
+        var pt = CGPoint.zero
+        var sz = CGSize.zero
+        AXValueGetValue(posVal as! AXValue, .cgPoint, &pt)
+        AXValueGetValue(sizeVal as! AXValue, .cgSize, &sz)
+
+        var newY = pt.y
+        var newH = sz.height
+        var changed = false
+
+        if pt.y < topLimit && pt.y >= 0 {{
+            newY = topLimit
+            changed = true
+        }}
+        if (newY + newH) > bottomLimit {{
+            newH = max(300.0, bottomLimit - newY)
+            changed = true
+        }}
+        if changed {{
+            var newPt = CGPoint(x: pt.x, y: newY)
+            var newSz = CGSize(width: sz.width, height: newH)
+            if let pAttr = AXValueCreate(.cgPoint, &newPt) {{
+                AXUIElementSetAttributeValue(axWin, kAXPositionAttribute as CFString, pAttr)
+            }}
+            if let sAttr = AXValueCreate(.cgSize, &newSz) {{
+                AXUIElementSetAttributeValue(axWin, kAXSizeAttribute as CFString, sAttr)
+            }}
+        }}
+    }}
+}}
+"#);
+        let _ = std::fs::write("/tmp/di_margin.swift", swift_code);
+        let _ = std::process::Command::new("swift").arg("/tmp/di_margin.swift").output();
+    }
+}
