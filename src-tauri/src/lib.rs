@@ -488,7 +488,7 @@ pub fn run() {
             thread::spawn(move || {
                 use std::io::{BufRead, BufReader};
                 use std::process::{Command, Stdio};
-                if false { let tap_src = "/tmp/di_click_tap.swift";
+                return; let tap_src = "/tmp/di_click_tap.swift";
                 let tap_bin = "/tmp/di_click_tap";
                 let swift_code = "import Cocoa\nlet app = NSApplication.shared\nNSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in print(\"CLICK\"); fflush(stdout) }\nNSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { e in print(\"CLICK\"); fflush(stdout); return e }\napp.run()\n";
                 let _ = std::fs::write(tap_src, swift_code);
