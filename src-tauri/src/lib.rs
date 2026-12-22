@@ -319,6 +319,7 @@ pub fn run() {
                         was_hovered.store(is_inside, Ordering::Relaxed);
                         let _ = win_hover.set_ignore_cursor_events(!is_inside);
                         platform::pin_top_center(&win_hover, 600.0, 4.0);
+                        platform::pin_top_center(&win_hover, 600.0, 4.0);
                         if is_inside {
                             // no focus steal
                             let _ = win_hover.eval("if (!document.getElementById('island').classList.contains('notify')) { document.getElementById('island').classList.add('expanded'); }");

@@ -189,6 +189,7 @@ if AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &
 }
 
 
+
 pub fn pin_top_center(window: &tauri::WebviewWindow, win_w: f64, top_offset: f64) {
     #[cfg(target_os = "macos")]
     {
@@ -204,8 +205,8 @@ pub fn pin_top_center(window: &tauri::WebviewWindow, win_w: f64, top_offset: f64
                     let screen: id = msg_send![ns_win, screen];
                     if screen == nil { return; }
                     let frame: NSRect = msg_send![screen, frame];
-                    let x = frame.origin.x + (frame.size.width - win_w) / 2.0;
                     let win_frame: NSRect = msg_send![ns_win, frame];
+                    let x = frame.origin.x + (frame.size.width - win_w) / 2.0;
                     let y = frame.origin.y + frame.size.height - win_frame.size.height - top_offset;
                     let _: () = msg_send![ns_win, setFrameOrigin: NSPoint::new(x, y)];
                 }
