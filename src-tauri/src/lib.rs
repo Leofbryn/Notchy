@@ -685,7 +685,7 @@ $rec.BabbleTimeout = [TimeSpan]::FromSeconds(1)
 $rec.InitialSilenceTimeout = [TimeSpan]::FromSeconds(0)
 $rec.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(450)
 
-$wake = New-Object System.Speech.Recognition.Choices @("hey notchy", "notchy", "hey nachi", "hey notch")
+$wake = New-Object System.Speech.Recognition.Choices @("notchy notch", "notch notch", "hey notchy", "notchy")
 $actions = New-Object System.Speech.Recognition.Choices @(
     "open photoshop", "open illustrator", "open chrome", "open edge", "open spotify",
     "open whatsapp", "open figma", "open explorer", "pick color", "airdrop",
