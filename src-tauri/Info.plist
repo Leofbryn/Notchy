@@ -4,5 +4,9 @@
 <dict>
   <key>NSCameraUsageDescription</key>
   <string>Dynamic Island requires camera access for the quick mirror view.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Notchy uses the microphone for Hey Notchy voice commands.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Notchy uses speech recognition to run your voice commands.</string>
 </dict>
 </plist>

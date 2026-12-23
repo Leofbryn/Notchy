@@ -900,3 +900,88 @@ ensurePickerBtn();
 document.addEventListener('pointerdown', () => {
   invoke('focus_island').catch(() => {});
 }, true);
+
+let voiceEnabled = false;
+
+function ensureVoiceBtn() {
+  if (document.getElementById('tab-voice-btn')) return;
+  const pills = document.querySelector('.tab-pills');
+  if (!pills) return;
+
+  const btn = document.createElement('button');
+  btn.className = 'tab-btn';
+  btn.id = 'tab-voice-btn';
+  btn.title = 'Hey Notchy Voice Assistant';
+  btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/></svg>';
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    voiceEnabled = !voiceEnabled;
+    btn.style.color = voiceEnabled ? '#a855f7' : '';
+    invoke('set_voice_listening', { active: voiceEnabled }).catch(() => {});
+    showVoiceToast(voiceEnabled ? 'Listening: "Hey Notchy..."' : 'Voice Off', '#a855f7');
+  };
+  pills.appendChild(btn);
+}
+
+function showVoiceToast(msg: string, color = '#a855f7') {
+  let toast = document.getElementById('clip-toast');
+  if (!toast) {
+    toast = document.createElement('span');
+    toast.id = 'clip-toast';
+    document.querySelector('.compact-view')?.appendChild(toast);
+  }
+  toast.innerHTML = '';
+  toast.style.cssText = 'font-size:11px;font-weight:600;color:' + color + ';margin-left:8px;max-width:155px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+  toast.textContent = msg;
+
+  const isIdle = !island.classList.contains('expanded') && !island.classList.contains('notify');
+  if (isIdle) island.style.setProperty('width', '224px', 'important');
+
+  setTimeout(() => {
+    if (toast) toast.style.display = 'none';
+    if (!island.classList.contains('expanded') && !island.classList.contains('notify')) {
+      island.style.setProperty('width', (cfgState.w || 112) + 'px', 'important');
+    }
+  }, 2400);
+}
+
+(window as any).__onVoiceHeard = (raw: string) => {
+  const text = raw.toLowerCase().trim();
+  const wakeWords = ['hey notchy', 'hey nazi', 'hey nachi', 'hey notch', 'notchy'];
+  const matchedWake = wakeWords.find(w => text.includes(w));
+  if (!matchedWake) return;
+
+  const cmd = text.split(matchedWake).pop()?.trim() || '';
+  if (!cmd) {
+    showVoiceToast('Yes? Say a command...', '#38bdf8');
+    return;
+  }
+
+  if (cmd.startsWith('open ') || cmd.startsWith('buka ')) {
+    const appName = cmd.replace(/^(open|buka)\s+/, '').trim();
+    showVoiceToast('Opening ' + appName + '...', '#34d399');
+    invoke('launch_app_by_name', { appName }).catch(() => {});
+  } else if (cmd.includes('color') || cmd.includes('picker') || cmd.includes('warna')) {
+    showVoiceToast('Eyedropper', '#38bdf8');
+    invoke('pick_screen_color').catch(() => {});
+  } else if (cmd.includes('airdrop')) {
+    showVoiceToast('AirDrop...', '#38bdf8');
+    if (heldPaths.length) invoke('airdrop_files', { paths: heldPaths }).catch(() => {});
+  } else if (cmd.includes('next')) {
+    showVoiceToast('Next Track', '#34d399');
+    invoke('control_media', { action: 'next' }).catch(() => {});
+  } else if (cmd.includes('prev') || cmd.includes('back')) {
+    showVoiceToast('Previous Track', '#34d399');
+    invoke('control_media', { action: 'prev' }).catch(() => {});
+  } else if (cmd.includes('pause') || cmd.includes('play') || cmd.includes('stop')) {
+    showVoiceToast('Play / Pause', '#34d399');
+    invoke('control_media', { action: 'playpause' }).catch(() => {});
+  } else if (cmd.includes('setting')) {
+    showVoiceToast('Settings', '#a855f7');
+    invoke('open_settings').catch(() => {});
+  } else {
+    showVoiceToast('"' + cmd + '"', '#e4e4e7');
+  }
+};
+
+ensureVoiceBtn();

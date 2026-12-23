@@ -14,6 +14,7 @@ pub static OPT_HOVER: AtomicBool = AtomicBool::new(true);
 pub static OPT_MARGIN: AtomicBool = AtomicBool::new(true);
 pub static OPT_WA: AtomicBool = AtomicBool::new(true);
 pub static MIRROR_LOCK: AtomicBool = AtomicBool::new(false);
+pub static VOICE_ACTIVE: AtomicBool = AtomicBool::new(false);
 pub static WATCH_DIR: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
 pub static IDLE_W: AtomicU32 = AtomicU32::new(112);
 pub static IDLE_H: AtomicU32 = AtomicU32::new(38);
@@ -82,6 +83,55 @@ fn open_settings(app: tauri::AppHandle) {
 
 #[tauri::command]
 fn quit_app(app_handle: tauri::AppHandle) { app_handle.exit(0); }
+
+#[tauri::command]
+fn set_voice_listening(active: bool) {
+    VOICE_ACTIVE.store(active, Ordering::Relaxed);
+}
+
+#[tauri::command]
+fn launch_app_by_name(app_name: String) {
+    let clean = app_name.trim().to_string();
+    if clean.is_empty() { return; }
+    #[cfg(target_os = "macos")]
+    {
+        let mapped = match clean.to_lowercase().as_str() {
+            "photoshop" => "Adobe Photoshop 2025",
+            "illustrator" => "Adobe Illustrator",
+            "chrome" => "Google Chrome",
+            "whatsapp" => "WhatsApp",
+            "spotify" => "Spotify",
+            "figma" => "Figma",
+            "finder" => "Finder",
+            "terminal" => "Terminal",
+            _ => clean.as_str(),
+        };
+        let status = std::process::Command::new("open").args(["-a", mapped]).status();
+        if status.is_err() || !status.unwrap().success() {
+            let _ = std::process::Command::new("open").args(["-a", &clean]).spawn();
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let cmd = match clean.to_lowercase().as_str() {
+            "photoshop" => "Photoshop.exe",
+            "illustrator" => "Illustrator.exe",
+            "chrome" => "chrome.exe",
+            "edge" => "msedge.exe",
+            "spotify" => "Spotify.exe",
+            "whatsapp" => "explorer.exe shell:AppsFolder\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App",
+            "figma" => "Figma.exe",
+            "explorer" => "explorer.exe",
+            _ => clean.as_str(),
+        };
+        let _ = std::process::Command::new("cmd")
+            .creation_flags(CREATE_NO_WINDOW)
+            .args(["/C", "start", "", cmd])
+            .spawn();
+    }
+}
 
 #[tauri::command]
 fn pick_screen_color(app_handle: tauri::AppHandle) {
@@ -520,6 +570,102 @@ pub fn run() {
                     }
                 }
             });
+            let win_voice = window.clone();
+            thread::spawn(move || {
+                loop {
+                    if !VOICE_ACTIVE.load(Ordering::Relaxed) {
+                        thread::sleep(Duration::from_millis(400));
+                        continue;
+                    }
+
+                    #[cfg(target_os = "macos")]
+                    {
+                        let swift_voice = r#"
+import Foundation
+import Speech
+import AVFoundation
+
+let sem = DispatchSemaphore(value: 0)
+SFSpeechRecognizer.requestAuthorization { _ in sem.signal() }
+sem.wait()
+
+guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")), recognizer.isAvailable else { exit(0) }
+let engine = AVAudioEngine()
+let req = SFSpeechAudioBufferRecognitionRequest()
+req.shouldReportPartialResults = true
+
+let input = engine.inputNode
+let fmt = input.outputFormat(forBus: 0)
+input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { buf, _ in req.append(buf) }
+
+var finished = false
+let task = recognizer.recognitionTask(with: req) { res, err in
+    if let r = res {
+        let txt = r.bestTranscription.formattedString
+        print("VOICE:" + txt)
+        fflush(stdout)
+        if r.isFinal { finished = true }
+    }
+    if err != nil { finished = true }
+}
+
+engine.prepare()
+try? engine.start()
+let deadline = Date().addingTimeInterval(6.0)
+while !finished && Date() < deadline {
+    RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+}
+engine.stop()
+input.removeTap(onBus: 0)
+task.cancel()
+"#;
+                        let _ = std::fs::write("/tmp/notchy_voice.swift", swift_voice);
+                        if let Ok(out) = std::process::Command::new("swift").arg("/tmp/notchy_voice.swift").output() {
+                            let stdout = String::from_utf8_lossy(&out.stdout);
+                            if let Some(last_line) = stdout.lines().filter(|l| l.starts_with("VOICE:")).last() {
+                                let spoken = last_line.trim_start_matches("VOICE:").trim();
+                                if !spoken.is_empty() {
+                                    if let Ok(esc) = serde_json::to_string(spoken) {
+                                        let _ = win_voice.eval(&format!("if(window.__onVoiceHeard) window.__onVoiceHeard({});", esc));
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    #[cfg(target_os = "windows")]
+                    {
+                        use std::os::windows::process::CommandExt;
+                        const CREATE_NO_WINDOW: u32 = 0x08000000;
+                        let ps_voice = r#"
+Add-Type -AssemblyName System.Speech
+$rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine
+$rec.SetInputToDefaultAudioDevice()
+$choices = New-Object System.Speech.Recognition.Choices
+$choices.Add(@("hey notchy open photoshop","hey notchy open illustrator","hey notchy open chrome","hey notchy open spotify","hey notchy open whatsapp","hey notchy open figma","hey notchy pick color","hey notchy airdrop","hey notchy next song","hey notchy pause","hey notchy play","hey notchy settings"))
+$gb = New-Object System.Speech.Recognition.GrammarBuilder
+$gb.Append($choices)
+$rec.LoadGrammar((New-Object System.Speech.Recognition.Grammar($gb)))
+$res = $rec.Recognize((New-Object System.TimeSpan(0,0,5)))
+if ($res) { Write-Output $res.Text }
+"#;
+                        if let Ok(out) = std::process::Command::new("powershell")
+                            .creation_flags(CREATE_NO_WINDOW)
+                            .args(["-NoProfile", "-Command", ps_voice])
+                            .output()
+                        {
+                            let spoken = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                            if !spoken.is_empty() {
+                                if let Ok(esc) = serde_json::to_string(&spoken) {
+                                    let _ = win_voice.eval(&format!("if(window.__onVoiceHeard) window.__onVoiceHeard({});", esc));
+                                }
+                            }
+                        }
+                    }
+
+                    thread::sleep(Duration::from_millis(150));
+                }
+            });
             notif::start_listener(window.clone());
             let win_pos = window.clone();
             thread::spawn(move || {
@@ -537,7 +683,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![trigger_island, copy_text, copy_file_path, airdrop_files, pick_screen_color, copy_multiple_files, media_action, open_settings, focus_island, quit_app, sync_all_settings, set_mirror_lock])
+        .invoke_handler(tauri::generate_handler![trigger_island, copy_text, copy_file_path, airdrop_files, pick_screen_color, set_voice_listening, launch_app_by_name, copy_multiple_files, media_action, open_settings, focus_island, quit_app, sync_all_settings, set_mirror_lock])
         .run(tauri::generate_context!())
         .expect("error running Tauri app");
 }
