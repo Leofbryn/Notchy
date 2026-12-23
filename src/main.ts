@@ -901,7 +901,7 @@ document.addEventListener('pointerdown', () => {
   invoke('focus_island').catch(() => {});
 }, true);
 
-let voiceEnabled = false;
+let voiceEnabled = true;
 
 function ensureVoiceBtn() {
   if (document.getElementById('tab-voice-btn')) return;
@@ -945,8 +945,24 @@ function showVoiceToast(msg: string, color = '#a855f7') {
   }, 2400);
 }
 
+(window as any).__onVoicePartial = (raw: string) => {
+  const text = raw.toLowerCase();
+  if (text.includes('notchy') || text.includes('nachi') || text.includes('notch')) {
+    document.querySelectorAll('.eye').forEach((el) => {
+      (el as HTMLElement).style.setProperty('background', '#a855f7', 'important');
+      (el as HTMLElement).style.setProperty('box-shadow', '0 0 12px #a855f7', 'important');
+    });
+    showVoiceToast('Listening...', '#a855f7');
+  }
+};
+
 (window as any).__onVoiceHeard = (raw: string) => {
   const text = raw.toLowerCase().trim();
+  document.querySelectorAll('.eye').forEach((el) => {
+    const eye = el as HTMLElement;
+    eye.style.removeProperty('background');
+    eye.style.removeProperty('box-shadow');
+  });
   const wakeWords = ['hey notchy', 'hey nazi', 'hey nachi', 'hey notch', 'notchy'];
   const matchedWake = wakeWords.find(w => text.includes(w));
   if (!matchedWake) return;

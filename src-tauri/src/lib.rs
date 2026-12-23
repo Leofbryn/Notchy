@@ -14,7 +14,7 @@ pub static OPT_HOVER: AtomicBool = AtomicBool::new(true);
 pub static OPT_MARGIN: AtomicBool = AtomicBool::new(true);
 pub static OPT_WA: AtomicBool = AtomicBool::new(true);
 pub static MIRROR_LOCK: AtomicBool = AtomicBool::new(false);
-pub static VOICE_ACTIVE: AtomicBool = AtomicBool::new(false);
+pub static VOICE_ACTIVE: AtomicBool = AtomicBool::new(true);
 pub static WATCH_DIR: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
 pub static IDLE_W: AtomicU32 = AtomicU32::new(112);
 pub static IDLE_H: AtomicU32 = AtomicU32::new(38);
@@ -462,6 +462,205 @@ pub fn run() {
                             }
                         }
                     }
+                    #[cfg(target_os = "windows")]
+                    {
+                        use std::os::windows::process::CommandExt;
+                        const CREATE_NO_WINDOW: u32 = 0x08000000;
+                        if let Ok(out) = std::process::Command::new("powershell")
+                            .creation_flags(CREATE_NO_WINDOW)
+                            .args(["-NoProfile", "-Command", "$b = Get-CimInstance Win32_Battery; if ($b) { \"$($b.BatteryStatus)|$($b.EstimatedChargeRemaining)\" }"])
+                            .output()
+                        {
+                            let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                            let parts: Vec<&str> = text.split('|').collect();
+                            if parts.len() == 2 {
+                                let status: u32 = parts[0].trim().parse().unwrap_or(1);
+                                if let Ok(pct) = parts[1].trim().parse::<u32>() {
+                                    // BatteryStatus 2 = AC Power / Charging
+                                    let is_ac = status == 2;
+                                    let is_low = !is_ac && pct <= 20;
+                                    let mode = if is_ac { "charging" } else if is_low { "lowbat" } else { "normal" };
+                                    let _ = win_bat.eval(&format!("if(window.__setBattery) window.__setBattery(\"{}\", {});", mode, pct));
+                                }
+                            }
+                        }
+                    }
+                    thread::sleep(Duration::from_secs(2));
+                }
+            });
+
+            let win_sys = window.clone();
+            thread::spawn(move || {
+                use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
+                thread::sleep(Duration::from_millis(600));
+                let mut sys = System::new_with_specifics(RefreshKind::nothing().with_cpu(CpuRefreshKind::everything()).with_memory(MemoryRefreshKind::everything()));
+                thread::sleep(Duration::from_millis(250));
+                loop {
+                    sys.refresh_cpu_usage();
+                    sys.refresh_memory();
+                    let cpu = sys.global_cpu_usage().round() as u32;
+                    let ram = if sys.total_memory() > 0 { ((sys.used_memory() as f64 / sys.total_memory() as f64) * 100.0).round() as u32 } else { 0 };
+                    let _ = win_sys.eval(&format!("if(window.__setSysStats) window.__setSysStats({}, {});", cpu, ram));
+                    thread::sleep(Duration::from_secs(2));
+                }
+            });
+
+            let win_kb = window.clone();
+            thread::spawn(move || {
+                let kb_state = DeviceState::new();
+                let mut prev_keys = HashSet::new();
+                let mut is_typing = false;
+                let mut last_key_time = Instant::now();
+                loop {
+                    let current_keys: HashSet<_> = kb_state.get_keys().into_iter().collect();
+                    let is_shortcut = current_keys.iter().any(|k| {
+                        let ks = format!("{:?}", k);
+                        ks.contains("Meta") || ks.contains("Command") || ks.contains("Control") || ks.contains("Alt")
+                    });
+                    let has_new_key = !is_shortcut && current_keys.difference(&prev_keys).next().is_some();
+                    prev_keys = current_keys;
+                    if has_new_key {
+                        last_key_time = Instant::now();
+                        if !is_typing { is_typing = true; let _ = win_kb.eval("if(window.__setTyping) window.__setTyping(true);"); }
+                        let _ = win_kb.eval("if(window.__stepHand) window.__stepHand();");
+                    } else if is_typing && last_key_time.elapsed() > Duration::from_millis(600) {
+                        is_typing = false;
+                        let _ = win_kb.eval("if(window.__setTyping) window.__setTyping(false);");
+                    }
+                    thread::sleep(Duration::from_millis(16));
+                }
+            });
+
+            let win_click = window.clone();
+            thread::spawn(move || {
+                use std::io::{BufRead, BufReader};
+                use std::process::{Command, Stdio};
+                return; let tap_src = "/tmp/di_click_tap.swift";
+                let tap_bin = "/tmp/di_click_tap";
+                let swift_code = "import Cocoa\nlet app = NSApplication.shared\nNSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in print(\"CLICK\"); fflush(stdout) }\nNSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { e in print(\"CLICK\"); fflush(stdout); return e }\napp.run()\n";
+                let _ = std::fs::write(tap_src, swift_code);
+                let _ = Command::new("swiftc").args([tap_src, "-O", "-o", tap_bin]).output();
+                if let Ok(mut child) = Command::new(tap_bin).stdout(Stdio::piped()).spawn() {
+                    if let Some(out) = child.stdout.take() {
+                        for line in BufReader::new(out).lines().flatten() {
+                            if line.trim() == "CLICK" {
+                                let _ = win_click.eval("if(window.__winkRobot) window.__winkRobot();");
+                            }
+                        }
+                    }
+                }
+            });
+            let win_clip = window.clone();
+            thread::spawn(move || {
+                let mut last_clip = String::new();
+                if let Ok(out) = std::process::Command::new("/usr/bin/pbpaste").output() {
+                    last_clip = String::from_utf8_lossy(&out.stdout).to_string();
+                }
+                loop {
+                    thread::sleep(Duration::from_millis(700));
+                    if let Ok(out) = std::process::Command::new("/usr/bin/pbpaste").output() {
+                        let cur = String::from_utf8_lossy(&out.stdout).to_string();
+                        let trimmed = cur.trim();
+                        if !trimmed.is_empty() && cur != last_clip && trimmed.len() <= 800 {
+                            last_clip = cur.clone();
+                            if let Ok(escaped) = serde_json::to_string(trimmed) {
+                                let _ = win_clip.eval(&format!("if(window.__onClipboardCopy) window.__onClipboardCopy({});", escaped));
+                            }
+                        }
+                    }
+                }
+            });
+            let win_voice = window.clone();
+            thread::spawn(move || {
+                loop {
+                    if !VOICE_ACTIVE.load(Ordering::Relaxed) {
+                        thread::sleep(Duration::from_millis(400));
+                        continue;
+                    }
+
+                    #[cfg(target_os = "macos")]
+                    {
+                        use std::io::{BufRead, BufReader};
+                        use std::process::{Command, Stdio};
+
+                        let swift_voice = r#"
+import Foundation
+import Speech
+import AVFoundation
+
+let sem = DispatchSemaphore(value: 0)
+SFSpeechRecognizer.requestAuthorization { _ in sem.signal() }
+sem.wait()
+
+guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")), recognizer.isAvailable else { exit(0) }
+let engine = AVAudioEngine()
+let req = SFSpeechAudioBufferRecognitionRequest()
+req.shouldReportPartialResults = true
+
+let input = engine.inputNode
+let fmt = input.outputFormat(forBus: 0)
+input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { buf, _ in req.append(buf) }
+
+var finished = false
+var lastText = ""
+let task = recognizer.recognitionTask(with: req) { res, err in
+    if let r = res {
+        lastText = r.bestTranscription.formattedString
+        print("PARTIAL:" + lastText)
+        fflush(stdout)
+        if r.isFinal {
+            print("FINAL:" + lastText)
+            fflush(stdout)
+            finished = true
+        }
+    }
+    if err != nil {
+        if !lastText.isEmpty {
+            print("FINAL:" + lastText)
+            fflush(stdout)
+        }
+        finished = true
+    }
+}
+
+engine.prepare()
+try? engine.start()
+let deadline = Date().addingTimeInterval(6.0)
+while !finished && Date() < deadline {
+    RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+}
+if !finished && !lastText.isEmpty {
+    print("FINAL:" + lastText)
+    fflush(stdout)
+}
+engine.stop()
+input.removeTap(onBus: 0)
+task.cancel()
+"#;
+                        let _ = std::fs::write("/tmp/notchy_voice.swift", swift_voice);
+                        if let Ok(mut child) = Command::new("swift")
+                            .arg("/tmp/notchy_voice.swift")
+                            .stdout(Stdio::piped())
+                            .spawn()
+                        {
+                            if let Some(stdout) = child.stdout.take() {
+                                let reader = BufReader::new(stdout);
+                                for line in reader.lines().flatten() {
+                                    if let Some(p_txt) = line.strip_prefix("PARTIAL:") {
+                                        if let Ok(esc) = serde_json::to_string(p_txt.trim()) {
+                                            let _ = win_voice.eval(&format!("if(window.__onVoicePartial) window.__onVoicePartial({});", esc));
+                                        }
+                                    } else if let Some(f_txt) = line.strip_prefix("FINAL:") {
+                                        if let Ok(esc) = serde_json::to_string(f_txt.trim()) {
+                                            let _ = win_voice.eval(&format!("if(window.__onVoiceHeard) window.__onVoiceHeard({});", esc));
+                                        }
+                                    }
+                                }
+                            }
+                            let _ = child.wait();
+                        }
+                    }
+
                     #[cfg(target_os = "windows")]
                     {
                         use std::os::windows::process::CommandExt;
