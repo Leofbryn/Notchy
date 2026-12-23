@@ -1,6 +1,92 @@
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 
+
+if (window.location.search.includes('view=settings')) {
+  document.documentElement.style.background = '#1c1c1e';
+  document.body.style.background = '#1c1c1e';
+  const st = document.createElement('style');
+  st.textContent = '\n* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; -webkit-font-smoothing: antialiased; }\nhtml, body { background: #1c1c1e;  width: 100%; height: 100%; background: #1e1e20; color: #f5f5f7; display: flex; overflow: hidden; }\n.sidebar { width: 195px; background: #18181a; border-right: 1px solid rgba(255,255,255,0.08); padding: 16px 10px; display: flex; flex-direction: column; gap: 3px; }\n.nav-item { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: #d1d1d6; cursor: pointer; }\n.nav-item:hover { background: rgba(255,255,255,0.06); }\n.nav-item.active { background: #0a84ff; color: #fff; }\n.nav-ico { width: 18px; height: 18px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 11px; background: rgba(255,255,255,0.12); }\n.main { flex: 1; padding: 20px 26px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }\n.header { display: flex; justify-content: space-between; align-items: center; }\n.header h2 { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }\n.btn-quit { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.1); color: #f5f5f7; padding: 5px 12px; border-radius: 7px; font-size: 12px; cursor: pointer; }\n.btn-quit:hover { background: #ef4444; border-color: #ef4444; }\n.sec-title { font-size: 12px; font-weight: 600; color: #8e8e93; margin-bottom: 8px; }\n.card { background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.07); border-radius: 11px; overflow: hidden; }\n.row { display: flex; justify-content: space-between; align-items: center; padding: 11px 14px; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 12.5px; }\n.row:last-child { border-bottom: none; }\n.toggle { position: relative; width: 36px; height: 20px; }\n.toggle input { opacity: 0; width: 0; height: 0; }\n.slider { position: absolute; inset: 0; background: #3a3a3c; border-radius: 99px; transition: 0.2s; cursor: pointer; }\n.slider::before { content: ""; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; background: #fff; border-radius: 50%; transition: 0.2s; }\ninput:checked + .slider { background: #0a84ff; }\ninput:checked + .slider::before { transform: translateX(16px); }\n.color-dots { display: flex; gap: 8px; }\n.c-dot { width: 18px; height: 18px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; }\n.c-dot.active { border-color: #fff; transform: scale(1.12); }\ninput[type=range] { accent-color: #0a84ff; width: 150px; }\n.tab-sec { display: none; flex-direction: column; gap: 16px; }\n.tab-sec.active { display: flex; }\n';
+  document.head.appendChild(st);
+  document.body.innerHTML = '\n<div class="sidebar">\n<div class="nav-item active" data-tab="general"><span class="nav-ico">⚙</span>General</div>\n<div class="nav-item" data-tab="appearance"><span class="nav-ico">◉</span>Appearance</div>\n<div class="nav-item" data-tab="huds"><span class="nav-ico">◒</span>HUDs &amp; Alerts</div>\n<div class="nav-item" data-tab="about"><span class="nav-ico">i</span>About</div>\n</div>\n<div class="main">\n<div class="header"><h2 id="page-title">General</h2><button class="btn-quit" id="quit-btn">Quit app</button></div>\n<div class="tab-sec active" id="sec-general">\n<div><div class="sec-title">System features</div><div class="card">\n<div class="row"><span>Open notch on hover</span><label class="toggle"><input type="checkbox" id="opt-hover" checked><span class="slider"></span></label></div>\n<div class="row"><span>Auto-push top windows below notch</span><label class="toggle"><input type="checkbox" id="opt-margin" checked><span class="slider"></span></label></div>\n<div class="row"><span>Show CPU &amp; RAM monitor</span><label class="toggle"><input type="checkbox" id="opt-sys" checked><span class="slider"></span></label></div>\n<div class="row" style="flex-direction:column;align-items:stretch;gap:8px">\n  <div style="display:flex;justify-content:space-between;align-items:center">\n    <span>Auto-grab downloads folder</span>\n    <span id="folder-status" style="font-size:10.5px;color:#34d399"></span>\n  </div>\n  <div style="display:flex;gap:6px">\n    <input type="text" id="inp-folder" placeholder="/Volumes/BANGOR 1TB/Downloads" style="flex:1;background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.12);border-radius:7px;padding:6px 9px;color:#f5f5f7;font-size:11.5px;outline:none;user-select:text">\n    <button class="btn-quit" id="save-folder-btn" style="padding:5px 11px;font-size:11.5px;background:#0a84ff;border-color:#0a84ff">Apply</button>\n  </div>\n  <div id="vol-chips" style="display:flex;flex-wrap:wrap;gap:5px"></div>\n</div>\n</div></div>\n<div><div class="sec-title">Notch sizing</div><div class="card">\n<div class="row"><span>Idle pill width — <b id="lbl-w">112</b>px</span><input type="range" id="opt-w" min="96" max="180" value="112"></div>\n<div class="row"><span>Idle pill height — <b id="lbl-h">38</b>px</span><input type="range" id="opt-h" min="30" max="48" value="38"></div>\n<div class="row"><span style="color:#8e8e93">Default size (112 × 38 px)</span><button class="btn-quit" id="reset-size-btn" style="padding:4px 10px;font-size:11.5px">Reset to default</button></div>\n</div></div></div>\n<div class="tab-sec" id="sec-appearance">\n<div><div class="sec-title">Robot eyes &amp; animations</div><div class="card">\n<div class="row"><span>Default eye accent color</span><div class="color-dots">\n<div class="c-dot active" data-color="#38bdf8" style="background:#38bdf8"></div>\n<div class="c-dot" data-color="#34d399" style="background:#34d399"></div>\n<div class="c-dot" data-color="#fbbf24" style="background:#fbbf24"></div>\n<div class="c-dot" data-color="#f43f5e" style="background:#f43f5e"></div>\n<div class="c-dot" data-color="#a78bfa" style="background:#a78bfa"></div>\n</div></div>\n<div class="row"><span>Typing mini-keyboard hands</span><label class="toggle"><input type="checkbox" id="opt-typing" checked><span class="slider"></span></label></div>\n<div class="row"><span>Dance to music beat</span><label class="toggle"><input type="checkbox" id="opt-dance" checked><span class="slider"></span></label></div>\n</div></div></div>\n<div class="tab-sec" id="sec-huds">\n<div><div class="sec-title">Smart notifications &amp; HUDs</div><div class="card">\n<div class="row"><span>WhatsApp live notification banner</span><label class="toggle"><input type="checkbox" id="opt-wa" checked><span class="slider"></span></label></div>\n<div class="row"><span>Charging &amp; Low battery expressions</span><label class="toggle"><input type="checkbox" id="opt-bat" checked><span class="slider"></span></label></div>\n</div></div></div>\n<div class="tab-sec" id="sec-about">\n<div class="card"><div class="row"><span>Notchy for Desktop</span><span style="color:#8e8e93">v0.1.0 · Tauri + Rust</span></div>\n<div class="row"><span>Local Webhook Endpoint</span><span style="color:#38bdf8">http://127.0.0.1:9876</span></div></div>\n</div></div>\n';
+
+  const cfg = JSON.parse(localStorage.getItem('di_cfg') || '{}');
+  const wInp = document.getElementById('opt-w') as HTMLInputElement;
+  const hInp = document.getElementById('opt-h') as HTMLInputElement;
+  const inpFolder = document.getElementById('inp-folder') as HTMLInputElement;
+  const fStatus = document.getElementById('folder-status');
+
+  const save = () => {
+    const payload = {
+      hover: (document.getElementById('opt-hover') as HTMLInputElement)?.checked ?? true,
+      margin: (document.getElementById('opt-margin') as HTMLInputElement)?.checked ?? true,
+      sys: (document.getElementById('opt-sys') as HTMLInputElement)?.checked ?? true,
+      typing: (document.getElementById('opt-typing') as HTMLInputElement)?.checked ?? true,
+      dance: (document.getElementById('opt-dance') as HTMLInputElement)?.checked ?? true,
+      wa: (document.getElementById('opt-wa') as HTMLInputElement)?.checked ?? true,
+      bat: (document.getElementById('opt-bat') as HTMLInputElement)?.checked ?? true,
+      w: Number(wInp?.value || 112),
+      h: Number(hInp?.value || 38),
+      eyeColor: cfg.eyeColor || '#38bdf8',
+      watchFolder: cfg.watchFolder || ''
+    };
+    localStorage.setItem('di_cfg', JSON.stringify(payload));
+    invoke('sync_all_settings', { json: JSON.stringify(payload) }).catch(() => {});
+  };
+
+  document.querySelectorAll('.nav-item').forEach(el => {
+    el.addEventListener('click', () => {
+      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+      document.querySelectorAll('.tab-sec').forEach(s => s.classList.remove('active'));
+      el.classList.add('active');
+      const tab = el.getAttribute('data-tab');
+      document.getElementById('sec-' + tab)?.classList.add('active');
+      const pt = document.getElementById('page-title');
+      if (pt) pt.textContent = el.lastChild?.textContent?.trim() || 'Settings';
+    });
+  });
+
+  if (cfg.w && wInp) { wInp.value = String(cfg.w); document.getElementById('lbl-w')!.textContent = String(cfg.w); }
+  if (cfg.h && hInp) { hInp.value = String(cfg.h); document.getElementById('lbl-h')!.textContent = String(cfg.h); }
+  if (cfg.watchFolder && inpFolder) inpFolder.value = cfg.watchFolder;
+
+  wInp?.addEventListener('input', () => { cfg.w = Number(wInp.value); document.getElementById('lbl-w')!.textContent = wInp.value; save(); });
+  hInp?.addEventListener('input', () => { cfg.h = Number(hInp.value); document.getElementById('lbl-h')!.textContent = hInp.value; save(); });
+
+  document.getElementById('reset-size-btn')?.addEventListener('click', () => {
+    if (wInp) wInp.value = '112';
+    if (hInp) hInp.value = '38';
+    document.getElementById('lbl-w')!.textContent = '112';
+    document.getElementById('lbl-h')!.textContent = '38';
+    save();
+  });
+
+  document.getElementById('save-folder-btn')?.addEventListener('click', () => {
+    cfg.watchFolder = inpFolder?.value.trim() || '';
+    invoke('set_watch_folder', { path: cfg.watchFolder }).catch(() => {});
+    save();
+    if (fStatus) { fStatus.textContent = 'Saved!'; setTimeout(() => { fStatus.textContent = ''; }, 1500); }
+  });
+
+  document.querySelectorAll('.c-dot').forEach(d => {
+    d.addEventListener('click', () => {
+      document.querySelectorAll('.c-dot').forEach(x => x.classList.remove('active'));
+      d.classList.add('active');
+      cfg.eyeColor = d.getAttribute('data-color');
+      save();
+    });
+  });
+
+  ['hover', 'margin', 'sys', 'typing', 'dance', 'wa', 'bat'].forEach(k => {
+    const el = document.getElementById('opt-' + k) as HTMLInputElement | null;
+    if (el && cfg[k] !== undefined) el.checked = cfg[k];
+    el?.addEventListener('change', () => { cfg[k] = el.checked; save(); });
+  });
+
+  document.getElementById('quit-btn')?.addEventListener('click', () => invoke('quit_app'));
+  throw new Error('SETTINGS_VIEW_ACTIVE');
+}
+
 const island = document.getElementById('island')!;
 const clockEl = document.getElementById('clock')!;
 const idleBars = document.getElementById('idle-bars')!;

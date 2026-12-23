@@ -72,7 +72,7 @@ fn open_settings(app: tauri::AppHandle) {
         let _ = w.set_focus();
         return;
     }
-    let _ = tauri::WebviewWindowBuilder::new(&app, "settings", tauri::WebviewUrl::App("settings.html".into()))
+    let _ = tauri::WebviewWindowBuilder::new(&app, "settings", tauri::WebviewUrl::App("index.html?view=settings".into()))
         .title("Notchy Settings")
         .inner_size(580.0, 460.0)
         .resizable(false)
