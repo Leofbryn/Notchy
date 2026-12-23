@@ -865,6 +865,27 @@ if ($res) { Write-Output $res.Text }
                     thread::sleep(Duration::from_millis(150));
                 }
             });
+                                                if !VOICE_ACTIVE.load(Ordering::Relaxed) {
+                                        let _ = child.kill();
+                                        break;
+                                    }
+                                    if let Some(p_txt) = line.strip_prefix("VOICE:") {
+                                        if let Ok(esc) = serde_json::to_string(p_txt.trim()) {
+                                            let _ = win_voice.eval(&format!("if(window.__onVoiceStream) window.__onVoiceStream({}, false);", esc));
+                                        }
+                                    } else if let Some(f_txt) = line.strip_prefix("FINAL:") {
+                                        if let Ok(esc) = serde_json::to_string(f_txt.trim()) {
+                                            let _ = win_voice.eval(&format!("if(window.__onVoiceStream) window.__onVoiceStream({}, true);", esc));
+                                        }
+                                    }
+                                }
+                            }
+                            let _ = child.wait();
+                        }
+                        thread::sleep(Duration::from_millis(300));
+                    }
+                }
+            });
             notif::start_listener(window.clone());
             let win_pos = window.clone();
             thread::spawn(move || {
