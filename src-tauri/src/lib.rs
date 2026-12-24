@@ -699,7 +699,9 @@ RunLoop.main.run()
                     let ps_winrt = r#"
 $Host.UI.RawUI.WindowTitle = 'NotchyVoiceWorker'
 Add-Type -AssemblyName System.Speech
-$rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine
+$rInfo = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() | Select-Object -First 1
+if (-not $rInfo) { exit 1 }
+$rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine($rInfo)
 $rec.SetInputToDefaultAudioDevice()
 $rec.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(400)
 
