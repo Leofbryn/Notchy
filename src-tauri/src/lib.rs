@@ -137,12 +137,12 @@ fn launch_app_by_name(app_name: String) {
         let cmd = match clean.to_lowercase().as_str() {
             "photoshop" => "Photoshop.exe",
             "illustrator" => "Illustrator.exe",
-            "chrome" => "chrome.exe",
+            "chrome" | "google chrome" => "chrome.exe",
             "edge" => "msedge.exe",
             "spotify" => "Spotify.exe",
-            "whatsapp" => "explorer.exe shell:AppsFolder\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App",
+            "wa" | "whatsapp" | "whats app" => "whatsapp:",
             "figma" => "Figma.exe",
-            "explorer" => "explorer.exe",
+            "explorer" | "file" | "folder" => "explorer.exe",
             _ => clean.as_str(),
         };
         let _ = std::process::Command::new("cmd")
@@ -698,22 +698,50 @@ RunLoop.main.run()
 
                     let ps_winrt = r#"
 $Host.UI.RawUI.WindowTitle = 'NotchyVoiceWorker'
-[Windows.Media.SpeechRecognition.SpeechRecognizer, Windows.Media.SpeechRecognition, ContentType = WindowsRuntime] | Out-Null
-$rec = New-Object Windows.Media.SpeechRecognition.SpeechRecognizer
-$rec.CompileConstraintsAsync().GetAwaiter().GetResult() | Out-Null
+Add-Type -AssemblyName System.Speech
+$rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine
+$rec.SetInputToDefaultAudioDevice()
+$rec.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(400)
 
-Register-ObjectEvent -InputObject $rec -EventName HypothesisGenerated -Action {
-    $t = $EventArgs.Hypothesis.Text
+$phrases = New-Object System.Speech.Recognition.Choices @(
+    "notchy notch", "notchy",
+    "notchy notch buka wa", "notchy notch buka whatsapp", "notchy notch open whatsapp",
+    "notchy notch buka photoshop", "notchy notch open photoshop",
+    "notchy notch buka illustrator", "notchy notch open illustrator",
+    "notchy notch buka chrome", "notchy notch open chrome",
+    "notchy notch buka spotify", "notchy notch open spotify",
+    "notchy notch buka figma", "notchy notch open figma",
+    "notchy notch ambil warna", "notchy notch pick color",
+    "notchy notch lagu selanjutnya", "notchy notch next song",
+    "notchy notch jeda", "notchy notch pause", "notchy notch play",
+    "notchy notch pengaturan", "notchy notch settings",
+    "buka wa", "buka whatsapp", "open whatsapp",
+    "buka photoshop", "open photoshop",
+    "buka illustrator", "open illustrator",
+    "buka chrome", "open chrome",
+    "buka spotify", "open spotify",
+    "buka figma", "open figma",
+    "ambil warna", "pick color",
+    "lagu selanjutnya", "next song",
+    "jeda", "pause", "play",
+    "pengaturan", "settings"
+)
+$gb = New-Object System.Speech.Recognition.GrammarBuilder
+$gb.Append($phrases)
+$rec.LoadGrammar((New-Object System.Speech.Recognition.Grammar($gb)))
+
+Register-ObjectEvent -InputObject $rec -EventName SpeechHypothesized -Action {
+    $t = $EventArgs.Result.Text
     if ($t) { [Console]::Out.WriteLine("VOICE:$t"); [Console]::Out.Flush() }
 } | Out-Null
 
-while ($true) {
-    $res = $rec.RecognizeAsync().GetAwaiter().GetResult()
-    if ($res -and $res.Text) {
-        [Console]::Out.WriteLine("FINAL:$($res.Text)")
-        [Console]::Out.Flush()
-    }
-}
+Register-ObjectEvent -InputObject $rec -EventName SpeechRecognized -Action {
+    $t = $EventArgs.Result.Text
+    if ($t) { [Console]::Out.WriteLine("FINAL:$t"); [Console]::Out.Flush() }
+} | Out-Null
+
+$rec.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
+while ($true) { Start-Sleep -Milliseconds 300 }
 "#;
                     loop {
                         if !VOICE_ACTIVE.load(Ordering::Relaxed) {

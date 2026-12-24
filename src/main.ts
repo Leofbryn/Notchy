@@ -936,9 +936,36 @@ function ensureVoiceBtn() {
   btn.title = 'Toggle Voice Assistant (Off)';
   btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/></svg>';
 
-  btn.addEventListener('pointerdown', (e) => {
+  btn.addEventListener('pointerdown', async (e) => {
     e.stopPropagation();
     voiceEnabled = !voiceEnabled;
+    if (voiceEnabled) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach(t => t.stop());
+      } catch (_) {}
+      const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      if (SpeechRec && !(window as any).__webSpeechRec) {
+        const rec = new SpeechRec();
+        rec.lang = 'id-ID';
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.onresult = (ev: any) => {
+          const res = ev.results[ev.results.length - 1];
+          const txt = res[0]?.transcript || '';
+          if (txt && (window as any).__onVoiceStream) {
+            (window as any).__onVoiceStream(txt, res.isFinal);
+          }
+        };
+        rec.onend = () => { if (voiceEnabled) try { rec.start(); } catch (_) {} };
+        (window as any).__webSpeechRec = rec;
+      }
+      if ((window as any).__webSpeechRec) {
+        try { (window as any).__webSpeechRec.start(); } catch (_) {}
+      }
+    } else if ((window as any).__webSpeechRec) {
+      try { (window as any).__webSpeechRec.stop(); } catch (_) {}
+    }
     invoke('set_voice_listening', { active: voiceEnabled }).catch(() => {});
     if (voiceEnabled) {
       btn.style.color = '#a855f7';
