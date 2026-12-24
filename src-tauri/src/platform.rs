@@ -188,7 +188,7 @@ pub fn fetch_lyrics(title: &str, artist: &str) -> String {
         b' ' => "+".to_string(),
         _ => format!("%{:02X}", b),
     }).collect();
-    let url = format!("lrclib.net/api/search?q={}", encoded);
+    let url = format!("https://lrclib.net/api/search?q={}", encoded);
     if let Ok(out) = std::process::Command::new("/usr/bin/curl")
         .args(["-s", "--max-time", "3", &url])
         .output()
