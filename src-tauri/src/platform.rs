@@ -188,7 +188,7 @@ pub fn fetch_lyrics(title: &str, artist: &str) -> String {
         b' ' => "+".to_string(),
         _ => format!("%{:02X}", b),
     }).collect();
-    let url = format!("https://lrclib.net{}", encoded);
+    let url = format!("https://lrclib.net/api/search?q={}", encoded);
     if let Ok(out) = std::process::Command::new("/usr/bin/curl")
         .args(["-s", "--max-time", "3", &url])
         .output()
@@ -222,7 +222,7 @@ pub fn fetch_lyrics(title: &str, artist: &str) -> String {
     };
     let q = format!("{} {}", title, clean_artist).replace('"', "").replace('\'', "").trim().to_string();
     let script = format!(
-        "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $u = 'https://lrclib.net' + [uri]::EscapeDataString('{}'); $r = Invoke-RestMethod -Uri $u -TimeoutSec 4; if ($r -and $r.Count -gt 0) {{ $s = ($r | Where-Object {{ $_.syncedLyrics }} | Select-Object -First 1).syncedLyrics; if ($s) {{ $s }} else {{ $r[0].plainLyrics }} }}",
+        "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $u = 'https://lrclib.net/api/search?q=' + [uri]::EscapeDataString('{}'); $r = Invoke-RestMethod -Uri $u -TimeoutSec 4; if ($r -and $r.Count -gt 0) {{ $s = ($r | Where-Object {{ $_.syncedLyrics }} | Select-Object -First 1).syncedLyrics; if ($s) {{ $s }} else {{ $r[0].plainLyrics }} }}",
         q
     );
     if let Ok(out) = std::process::Command::new("powershell")
