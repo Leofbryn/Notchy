@@ -134,22 +134,33 @@ fn launch_app_by_name(app_name: String) {
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x08000000;
-        let cmd = match clean.to_lowercase().as_str() {
-            "photoshop" => "Photoshop.exe",
-            "illustrator" => "Illustrator.exe",
-            "chrome" | "google chrome" => "chrome.exe",
-            "edge" => "msedge.exe",
-            "spotify" => "Spotify.exe",
-            "wa" | "whatsapp" | "whats app" => "whatsapp:",
-            "figma" => "Figma.exe",
-            "explorer" | "file" | "folder" => "explorer.exe",
-            _ => clean.as_str(),
+        let low = clean.to_lowercase();
+        let direct_uri = match low.as_str() {
+            "wa" | "whatsapp" | "whats app" => Some("whatsapp:"),
+            "chrome" | "google chrome" => Some("chrome.exe"),
+            "edge" | "microsoft edge" => Some("msedge.exe"),
+            "explorer" | "file" | "folder" => Some("explorer.exe"),
+            _ => None,
         };
-        let _ = std::process::Command::new("cmd")
+        if let Some(target) = direct_uri {
+            let _ = std::process::Command::new("cmd")
+                .creation_flags(CREATE_NO_WINDOW)
+                .args(["/C", "start", "", target])
+                .spawn();
+            return;
+        }
+        // Cari aplikasi apa pun di Start Menu & Desktop (*.lnk) lalu jalankan!
+        let safe_q = clean.replace('\'', "").replace('"', "");
+        let ps_find_app = format!(
+            "$dirs = @(\"$env:ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\", \"$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs\", \"$env:USERPROFILE\\Desktop\"); $lnk = Get-ChildItem -Path $dirs -Recurse -Filter '*.lnk' -ErrorAction SilentlyContinue | Where-Object {{ $_.BaseName -like '*{}*' }} | Select-Object -First 1; if ($lnk) {{ Start-Process $lnk.FullName }} else {{ Start-Process '{}' }}",
+            safe_q, safe_q
+        );
+        let _ = std::process::Command::new("powershell")
             .creation_flags(CREATE_NO_WINDOW)
-            .args(["/C", "start", "", cmd])
+            .args(["-NoProfile", "-Command", &ps_find_app])
             .spawn();
     }
+}
 }
 
 #[tauri::command]
@@ -730,7 +741,14 @@ $phrases = New-Object System.Speech.Recognition.Choices @(
 )
 $gb = New-Object System.Speech.Recognition.GrammarBuilder
 $gb.Append($phrases)
-$rec.LoadGrammar((New-Object System.Speech.Recognition.Grammar($gb)))
+$gCmd = New-Object System.Speech.Recognition.Grammar($gb)
+$gCmd.Priority = 10
+$rec.LoadGrammar($gCmd)
+try {
+    $dict = New-Object System.Speech.Recognition.DictationGrammar
+    $dict.Name = "FreeDictation"
+    $rec.LoadGrammar($dict)
+} catch {}
 
 Register-ObjectEvent -InputObject $rec -EventName SpeechHypothesized -Action {
     $t = $EventArgs.Result.Text
