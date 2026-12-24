@@ -82,11 +82,30 @@ fn open_settings(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-fn quit_app(app_handle: tauri::AppHandle) { app_handle.exit(0); }
+fn quit_app(app_handle: tauri::AppHandle) { kill_voice_processes(); app_handle.exit(0); }
+
+fn kill_voice_processes() {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("/usr/bin/pkill").args(["-9", "-f", "notchy_voice_bin"]).output();
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let _ = std::process::Command::new("taskkill")
+            .creation_flags(CREATE_NO_WINDOW)
+            .args(["/F", "/FI", "WINDOWTITLE eq NotchyVoice*"])
+            .output();
+    }
+}
 
 #[tauri::command]
 fn set_voice_listening(active: bool) {
     VOICE_ACTIVE.store(active, Ordering::Relaxed);
+    if !active {
+        kill_voice_processes();
+    }
 }
 
 #[tauri::command]
@@ -290,7 +309,7 @@ pub fn run() {
                         open_settings(app_handle.clone());
                     }
                     "quit" => {
-                        app_handle.exit(0);
+                        kill_voice_processes(); app_handle.exit(0);
                     }
                     _ => {}
                 });
@@ -586,7 +605,7 @@ let sem = DispatchSemaphore(value: 0)
 SFSpeechRecognizer.requestAuthorization { _ in sem.signal() }
 sem.wait()
 
-guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")) else { exit(0) }
+guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "id-ID")) else { exit(0) }
 let engine = AVAudioEngine()
 let input = engine.inputNode
 let fmt = input.outputFormat(forBus: 0)
@@ -677,42 +696,24 @@ RunLoop.main.run()
                     use std::process::{Command, Stdio};
                     const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-                    let ps_continuous = r#"
-Add-Type -AssemblyName System.Speech
-$rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine
-$rec.SetInputToDefaultAudioDevice()
-$rec.BabbleTimeout = [TimeSpan]::FromSeconds(1)
-$rec.InitialSilenceTimeout = [TimeSpan]::FromSeconds(0)
-$rec.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(450)
+                    let ps_winrt = r#"
+$Host.UI.RawUI.WindowTitle = 'NotchyVoiceWorker'
+[Windows.Media.SpeechRecognition.SpeechRecognizer, Windows.Media.SpeechRecognition, ContentType = WindowsRuntime] | Out-Null
+$rec = New-Object Windows.Media.SpeechRecognition.SpeechRecognizer
+$rec.CompileConstraintsAsync().GetAwaiter().GetResult() | Out-Null
 
-$wake = New-Object System.Speech.Recognition.Choices @("notchy notch", "notch notch", "hey notchy", "notchy")
-$actions = New-Object System.Speech.Recognition.Choices @(
-    "open photoshop", "open illustrator", "open chrome", "open edge", "open spotify",
-    "open whatsapp", "open figma", "open explorer", "pick color", "airdrop",
-    "next song", "previous song", "pause", "play", "settings"
-)
-
-$gb1 = New-Object System.Speech.Recognition.GrammarBuilder
-$gb1.Append($wake)
-$gb1.Append($actions, 0, 1)
-$rec.LoadGrammar((New-Object System.Speech.Recognition.Grammar($gb1)))
-
-$gb2 = New-Object System.Speech.Recognition.GrammarBuilder
-$gb2.Append($actions)
-$rec.LoadGrammar((New-Object System.Speech.Recognition.Grammar($gb2)))
-
-Register-ObjectEvent -InputObject $rec -EventName SpeechHypothesized -Action {
-    $t = $EventArgs.Result.Text
+Register-ObjectEvent -InputObject $rec -EventName HypothesisGenerated -Action {
+    $t = $EventArgs.Hypothesis.Text
     if ($t) { [Console]::Out.WriteLine("VOICE:$t"); [Console]::Out.Flush() }
 } | Out-Null
 
-Register-ObjectEvent -InputObject $rec -EventName SpeechRecognized -Action {
-    $t = $EventArgs.Result.Text
-    if ($t) { [Console]::Out.WriteLine("FINAL:$t"); [Console]::Out.Flush() }
-} | Out-Null
-
-$rec.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
-while ($true) { Start-Sleep -Milliseconds 300 }
+while ($true) {
+    $res = $rec.RecognizeAsync().GetAwaiter().GetResult()
+    if ($res -and $res.Text) {
+        [Console]::Out.WriteLine("FINAL:$($res.Text)")
+        [Console]::Out.Flush()
+    }
+}
 "#;
                     loop {
                         if !VOICE_ACTIVE.load(Ordering::Relaxed) {
@@ -721,7 +722,7 @@ while ($true) { Start-Sleep -Milliseconds 300 }
                         }
                         if let Ok(mut child) = Command::new("powershell")
                             .creation_flags(CREATE_NO_WINDOW)
-                            .args(["-NoProfile", "-Command", ps_continuous])
+                            .args(["-NoProfile", "-Command", ps_winrt])
                             .stdout(Stdio::piped())
                             .spawn()
                         {

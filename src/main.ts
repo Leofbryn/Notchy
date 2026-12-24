@@ -985,8 +985,8 @@ function executeVoiceCommand(cmd: string): boolean {
   if (clean === lastExecutedCmd && Date.now() - lastExecutedAt < 2500) return true;
 
   let matched = false;
-  if (clean.startsWith('open ') || clean.startsWith('buka ')) {
-    const appName = clean.replace(/^(open|buka)\s+/, '').trim();
+  if (clean.startsWith('open ') || clean.startsWith('buka ') || clean.startsWith('bukain ') || clean.startsWith('jalankan ')) {
+    const appName = clean.replace(/^(open|buka|bukain|jalankan)\s+/, '').trim();
     if (appName.length >= 2) {
       showVoiceToast('Opening ' + appName + '...', '#34d399');
       invoke('launch_app_by_name', { appName }).catch(() => {});
@@ -1000,19 +1000,19 @@ function executeVoiceCommand(cmd: string): boolean {
     showVoiceToast('AirDrop...', '#38bdf8');
     if (heldPaths.length) invoke('airdrop_files', { paths: heldPaths }).catch(() => {});
     matched = true;
-  } else if (clean.includes('next')) {
+  } else if (clean.includes('next') || clean.includes('selanjutnya') || clean.includes('ganti lagu')) {
     showVoiceToast('Next Track', '#34d399');
     invoke('control_media', { action: 'next' }).catch(() => {});
     matched = true;
-  } else if (clean.includes('prev') || clean.includes('back')) {
+  } else if (clean.includes('prev') || clean.includes('back') || clean.includes('sebelumnya')) {
     showVoiceToast('Previous Track', '#34d399');
     invoke('control_media', { action: 'prev' }).catch(() => {});
     matched = true;
-  } else if (clean.includes('pause') || clean.includes('play') || clean.includes('stop')) {
+  } else if (clean.includes('pause') || clean.includes('play') || clean.includes('stop') || clean.includes('jeda') || clean.includes('lanjut') || clean.includes('berhenti')) {
     showVoiceToast('Play / Pause', '#34d399');
     invoke('control_media', { action: 'playpause' }).catch(() => {});
     matched = true;
-  } else if (clean.includes('setting')) {
+  } else if (clean.includes('setting') || clean.includes('pengaturan')) {
     showVoiceToast('Settings', '#a855f7');
     invoke('open_settings').catch(() => {});
     matched = true;
@@ -1032,9 +1032,9 @@ function executeVoiceCommand(cmd: string): boolean {
   if (!text) return;
 
   const wakeWords = [
-    'notchy notch', 'nachi notch', 'not see notch', 'nochi notch',
-    'notch notch', 'notchy not', 'knotty notch', 'moshi mosh',
-    'hey notchy', 'notchy'
+    'notchy notch', 'nachi notch', 'noci notch', 'not see notch',
+    'nochi notch', 'notch notch', 'notchy not', 'noci not',
+    'moshi mosh', 'hey notchy', 'hai notchy', 'hei notchy', 'notchy', 'noci'
   ];
   const matchedWake = wakeWords.find(w => text.includes(w));
   const isDirect = Date.now() < directListenUntil;
