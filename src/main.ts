@@ -1060,3 +1060,139 @@ function executeVoiceCommand(cmd: string): boolean {
 };
 
 ensureVoiceBtn();
+
+
+interface LyricLine { time: number; text: string; }
+let parsedLyrics: LyricLine[] = [];
+let lyricsStartEpoch = 0;
+let lyricsPausedAccum = 0;
+let lyricsPausedAt = 0;
+let lyricsVisible = true;
+let lastLyricIdx = -1;
+
+function parseLrc(raw: string): LyricLine[] {
+  if (!raw) return [];
+  const lines: LyricLine[] = [];
+  const regex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)/;
+  for (const row of raw.split(/\r?\n/)) {
+    const m = row.match(regex);
+    if (m) {
+      const min = parseInt(m[1], 10);
+      const sec = parseInt(m[2], 10);
+      const msStr = (m[3] || '0').padEnd(3, '0').slice(0, 3);
+      const ms = parseInt(msStr, 10);
+      const text = m[4].trim();
+      if (text) lines.push({ time: min * 60 + sec + ms / 1000, text });
+    }
+  }
+  return lines.sort((a, b) => a.time - b.time);
+}
+
+function ensureLyricsUI() {
+  // 1. Pill lirik berjalan di mode compact/idle
+  if (!document.getElementById('compact-lyric')) {
+    const compact = document.querySelector('.compact-view');
+    if (compact) {
+      const sp = document.createElement('span');
+      sp.id = 'compact-lyric';
+      sp.style.cssText = 'display:none;font-size:11px;font-weight:500;color:#e4e4e7;margin-left:8px;max-width:165px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity 0.25s ease';
+      compact.appendChild(sp);
+    }
+  }
+
+  // 2. Kartu 3-baris lirik & tombol toggle di panel musik (expanded)
+  const musicPanel = document.getElementById('panel-music') || document.querySelector('.music-controls')?.parentElement;
+  if (musicPanel && !document.getElementById('expanded-lyrics-box')) {
+    const box = document.createElement('div');
+    box.id = 'expanded-lyrics-box';
+    box.style.cssText = 'display:none;margin-top:8px;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,0.05);text-align:center;font-size:11px;line-height:1.45;cursor:pointer';
+    box.title = 'Click to toggle lyrics';
+    box.innerHTML = '<div id="lrc-prev" style="color:#71717a;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div id="lrc-curr" style="color:#ffffff;font-weight:600;font-size:11.5px;margin:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div id="lrc-next" style="color:#71717a;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>';
+    box.onclick = (e) => {
+      e.stopPropagation();
+      lyricsVisible = !lyricsVisible;
+      box.style.opacity = lyricsVisible ? '1' : '0.35';
+    };
+    musicPanel.appendChild(box);
+  }
+}
+
+(window as any).__setLyrics = (rawLrc: string) => {
+  ensureLyricsUI();
+  parsedLyrics = parseLrc(rawLrc);
+  lyricsStartEpoch = Date.now();
+  lyricsPausedAccum = 0;
+  lyricsPausedAt = 0;
+  lastLyricIdx = -1;
+
+  const box = document.getElementById('expanded-lyrics-box');
+  const compactLrc = document.getElementById('compact-lyric');
+  if (!parsedLyrics.length) {
+    if (box) box.style.display = 'none';
+    if (compactLrc) compactLrc.style.display = 'none';
+  } else if (box && lyricsVisible) {
+    box.style.display = 'block';
+  }
+};
+
+setInterval(() => {
+  const isPlaying = island.classList.contains('playing');
+  const compactLrc = document.getElementById('compact-lyric');
+  const box = document.getElementById('expanded-lyrics-box');
+
+  if (!isPlaying) {
+    if (lyricsPausedAt === 0 && lyricsStartEpoch > 0) lyricsPausedAt = Date.now();
+    if (compactLrc) compactLrc.style.display = 'none';
+    return;
+  } else if (lyricsPausedAt > 0) {
+    lyricsPausedAccum += Date.now() - lyricsPausedAt;
+    lyricsPausedAt = 0;
+  }
+
+  if (!parsedLyrics.length || !lyricsVisible) {
+    if (compactLrc) compactLrc.style.display = 'none';
+    return;
+  }
+
+  const elapsed = (Date.now() - lyricsStartEpoch - lyricsPausedAccum) / 1000;
+  let idx = 0;
+  for (let i = 0; i < parsedLyrics.length; i++) {
+    if (parsedLyrics[i].time <= elapsed) idx = i;
+    else break;
+  }
+
+  if (idx !== lastLyricIdx) {
+    lastLyricIdx = idx;
+    const prevTxt = idx > 0 ? parsedLyrics[idx - 1].text : '';
+    const currTxt = parsedLyrics[idx]?.text || '';
+    const nextTxt = idx + 1 < parsedLyrics.length ? parsedLyrics[idx + 1].text : '';
+
+    if (compactLrc) {
+      compactLrc.style.opacity = '0';
+      setTimeout(() => {
+        if (compactLrc) {
+          compactLrc.textContent = '♪ ' + currTxt;
+          compactLrc.style.display = 'inline';
+          compactLrc.style.opacity = '1';
+        }
+      }, 120);
+    }
+
+    const pEl = document.getElementById('lrc-prev');
+    const cEl = document.getElementById('lrc-curr');
+    const nEl = document.getElementById('lrc-next');
+    if (pEl) pEl.textContent = prevTxt;
+    if (cEl) cEl.textContent = currTxt;
+    if (nEl) nEl.textContent = nextTxt;
+    if (box) box.style.display = 'block';
+  }
+
+  // Lebarkan kapsul idle secara halus saat menampilkan baris lirik berjalan
+  const isIdle = !island.classList.contains('expanded') && !island.classList.contains('notify');
+  const toastVis = document.getElementById('clip-toast')?.style.display === 'inline';
+  if (isIdle && !toastVis && compactLrc && compactLrc.style.display === 'inline') {
+    island.style.setProperty('width', '246px', 'important');
+  }
+}, 250);
+
+ensureLyricsUI();

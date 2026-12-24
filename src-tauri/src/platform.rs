@@ -173,3 +173,67 @@ pub fn fetch_artwork(title: &str, artist: &str) -> String {
     }
     String::new()
 }
+
+
+#[cfg(target_os = "macos")]
+pub fn fetch_lyrics(title: &str, artist: &str) -> String {
+    let clean_artist = if artist.eq_ignore_ascii_case("YouTube Music") || artist.eq_ignore_ascii_case("Spotify") {
+        ""
+    } else {
+        artist
+    };
+    let q = format!("{} {}", title, clean_artist).trim().to_string();
+    let encoded: String = q.bytes().map(|b| match b {
+        b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+        b' ' => "+".to_string(),
+        _ => format!("%{:02X}", b),
+    }).collect();
+    let url = format!("https://lrclib.net{}", encoded);
+    if let Ok(out) = std::process::Command::new("/usr/bin/curl")
+        .args(["-s", "--max-time", "3", &url])
+        .output()
+    {
+        if let Ok(arr) = serde_json::from_slice::<Vec<serde_json::Value>>(&out.stdout) {
+            for item in &arr {
+                if let Some(synced) = item["syncedLyrics"].as_str() {
+                    if !synced.trim().is_empty() {
+                        return synced.to_string();
+                    }
+                }
+            }
+            if let Some(first) = arr.first() {
+                if let Some(plain) = first["plainLyrics"].as_str() {
+                    return plain.to_string();
+                }
+            }
+        }
+    }
+    String::new()
+}
+
+#[cfg(target_os = "windows")]
+pub fn fetch_lyrics(title: &str, artist: &str) -> String {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let clean_artist = if artist.eq_ignore_ascii_case("YouTube Music") || artist.eq_ignore_ascii_case("Spotify") {
+        ""
+    } else {
+        artist
+    };
+    let q = format!("{} {}", title, clean_artist).replace('"', "").replace('\'', "").trim().to_string();
+    let script = format!(
+        "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $u = 'https://lrclib.net' + [uri]::EscapeDataString('{}'); $r = Invoke-RestMethod -Uri $u -TimeoutSec 4; if ($r -and $r.Count -gt 0) {{ $s = ($r | Where-Object {{ $_.syncedLyrics }} | Select-Object -First 1).syncedLyrics; if ($s) {{ $s }} else {{ $r[0].plainLyrics }} }}",
+        q
+    );
+    if let Ok(out) = std::process::Command::new("powershell")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args(["-NoProfile", "-Command", &script])
+        .output()
+    {
+        let txt = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !txt.is_empty() {
+            return txt;
+        }
+    }
+    String::new()
+}
